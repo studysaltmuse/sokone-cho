@@ -1,0 +1,340 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#f3ead8">
+<meta name="color-scheme" content="light">
+<title>底値帖 — 買い物の底値台帳</title>
+<meta name="description" content="品物ごとの値段を単価に換算して記録し、底値とお得な店を覚える買い物台帳。">
+<style>
+:root{
+ --paper:#fffdf4;--bg:#f3ead8;--ink:#1d2a3a;--muted:#5b6572;--line:#d8cbb2;
+ --red:#b93424;--teal:#0f6b5c;--mustard:#c98a12;--blue:#2456a6;--surface:#fffaf0;
+ --radius:14px;--shadow:0 1px 2px rgba(29,42,58,.08),0 12px 32px rgba(29,42,58,.10);
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:"Hiragino Kaku Gothic ProN","Noto Sans JP",system-ui,sans-serif;line-height:1.6}
+a{color:var(--blue)}
+:focus-visible{outline:3px solid var(--blue);outline-offset:2px;border-radius:4px}
+.skip{position:absolute;left:-9999px}.skip:focus{left:12px;top:12px;background:var(--paper);padding:8px 12px;z-index:9}
+.wrap{max-width:1040px;margin:0 auto;padding:20px 16px 96px}
+header{text-align:center;padding:28px 0 8px}
+.eyebrow{letter-spacing:.35em;font-size:12px;color:var(--muted)}
+h1{font-family:"Hiragino Mincho ProN","Yu Mincho",serif;font-size:clamp(40px,8vw,64px);margin:4px 0;letter-spacing:.08em}
+.lede{color:var(--muted);max-width:620px;margin:0 auto}
+.receipt{background:var(--paper);border:1px solid var(--line);border-radius:4px;box-shadow:var(--shadow);padding:20px;position:relative}
+.receipt::before,.receipt::after{content:"";position:absolute;left:0;right:0;height:8px;background:radial-gradient(circle at 8px -2px,transparent 7px,var(--paper) 7.5px);background-size:16px 8px}
+.receipt::before{top:-8px;transform:rotate(180deg)}.receipt::after{bottom:-8px}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:24px 0}
+.stat{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:14px;text-align:center}
+.stat b{display:block;font-size:28px;font-variant-numeric:tabular-nums}
+.stat span{font-size:12px;color:var(--muted)}
+.grid{display:grid;grid-template-columns:380px 1fr;gap:20px;align-items:start}
+h2{font-family:"Hiragino Mincho ProN","Yu Mincho",serif;font-size:24px;margin:0 0 12px}
+label{display:block;font-size:13px;font-weight:700;margin:12px 0 4px}
+input,select,textarea{width:100%;min-height:44px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--ink);font-size:16px}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.row3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px}
+button{min-height:44px;padding:10px 16px;border-radius:10px;border:1px solid var(--line);background:#fff;color:var(--ink);font-size:15px;cursor:pointer}
+button:hover{border-color:var(--ink)}
+.primary{background:var(--red);border-color:var(--red);color:#fff;font-weight:700;width:100%;margin-top:16px}
+.ghost{background:transparent}
+.hint{font-size:13px;color:var(--muted)}
+.unit-preview{margin-top:12px;padding:10px 12px;background:#fdf3d7;border:1px dashed var(--mustard);border-radius:10px;font-variant-numeric:tabular-nums}
+.toolbar{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px}
+.toolbar input{flex:1;min-width:160px}.toolbar select{width:auto}
+.card{background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);padding:16px;margin-bottom:12px;box-shadow:0 1px 2px rgba(29,42,58,.06)}
+.card-head{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}
+.card h3{margin:0;font-size:20px}
+.bottom{color:var(--red);font-weight:800;font-size:22px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.meta{color:var(--muted);font-size:13px}
+.badge{display:inline-block;padding:2px 8px;border-radius:999px;background:#e7f2ee;color:var(--teal);font-size:12px;font-weight:700;margin-right:6px}
+.badge.warn{background:#fdeceb;color:var(--red)}
+.spark{width:100%;height:56px;margin-top:8px}
+table{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}
+th,td{padding:8px 6px;border-bottom:1px dotted var(--line);text-align:left;vertical-align:top}
+.del{min-height:44px;min-width:44px;padding:6px 10px;color:var(--red)}
+.empty{text-align:center;padding:36px 16px;color:var(--muted);border:1px dashed var(--line);border-radius:var(--radius);background:var(--surface)}
+.compare{margin-top:20px}
+.verdict{font-size:18px;font-weight:800;margin-top:12px}
+.stamp{display:inline-block;border:3px solid var(--red);color:var(--red);border-radius:8px;padding:2px 10px;font-weight:900;transform:rotate(-6deg);letter-spacing:.1em}
+.toast{position:fixed;left:50%;bottom:84px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:12px 18px;border-radius:12px;box-shadow:var(--shadow);display:none;z-index:20;max-width:92vw;text-align:center}
+.toast.show{display:block}.toast button{margin-left:10px;min-height:36px}
+footer{text-align:center;color:var(--muted);font-size:13px;margin-top:32px}
+@media(max-width:760px){.grid{grid-template-columns:1fr}.stats{grid-template-columns:repeat(2,1fr)}.row3{grid-template-columns:1fr 1fr 1fr}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">本文へ</a>
+<div class="wrap">
+<header>
+ <div class="eyebrow">SOKONE-CHŌ</div>
+ <h1>底値帖</h1>
+ <p class="lede">「あの店のほうが安かった気がする」を、単価の記録で確かめる買い物台帳。値段と量を入れると、100g・100ml・1個あたりに換算して、品物ごとの底値を覚えます。</p>
+</header>
+
+<section class="stats" aria-label="記録の概要">
+ <div class="stat"><b id="stItems">0</b><span>品物</span></div>
+ <div class="stat"><b id="stRecords">0</b><span>記録</span></div>
+ <div class="stat"><b id="stStores">0</b><span>店</span></div>
+ <div class="stat"><b id="stRank">見習い</b><span>位</span></div>
+</section>
+
+<main id="main" class="grid">
+ <div>
+  <section class="receipt" aria-labelledby="addTitle">
+   <h2 id="addTitle">値段を記す</h2>
+   <form id="addForm">
+    <label for="fItem">品物</label>
+    <input id="fItem" required maxlength="40" placeholder="例：牛乳、卵、洗剤" autocomplete="off" list="itemList">
+    <datalist id="itemList"></datalist>
+    <label for="fStore">店</label>
+    <input id="fStore" required maxlength="40" placeholder="例：駅前スーパー" autocomplete="off" list="storeList">
+    <datalist id="storeList"></datalist>
+    <div class="row3">
+     <div><label for="fPrice">値段（円）</label><input id="fPrice" type="number" min="1" max="9999999" step="1" required inputmode="numeric" placeholder="198"></div>
+     <div><label for="fQty">量</label><input id="fQty" type="number" min="0.01" max="999999" step="any" required inputmode="decimal" placeholder="1000"></div>
+     <div><label for="fUnit">単位</label>
+      <select id="fUnit"><option>g</option><option>ml</option><option>個</option><option>枚</option><option>本</option><option>袋</option><option>回分</option><option>kg</option><option>L</option></select>
+     </div>
+    </div>
+    <div class="row">
+     <div><label for="fDate">日付</label><input id="fDate" type="date" required></div>
+     <div><label for="fMemo">メモ（任意）</label><input id="fMemo" maxlength="60" placeholder="特売・クーポンなど"></div>
+    </div>
+    <div class="unit-preview" id="unitPreview" aria-live="polite">値段と量を入れると単価が出ます。</div>
+    <button class="primary" type="submit">台帳に記す</button>
+   </form>
+   <p class="hint">税込・税抜はどちらかにそろえて記すと比べやすくなります。記録はこのブラウザにだけ保存されます。</p>
+  </section>
+
+  <section class="receipt compare" aria-labelledby="cmpTitle">
+   <h2 id="cmpTitle">その場で比べる</h2>
+   <p class="hint">棚の前で2つの商品を比べるための計算機。台帳には残りません。</p>
+   <div class="row">
+    <div><label for="aPrice">A 値段（円）</label><input id="aPrice" type="number" min="1" inputmode="numeric"></div>
+    <div><label for="aQty">A 量</label><input id="aQty" type="number" min="0.01" step="any" inputmode="decimal"></div>
+    <div><label for="bPrice">B 値段（円）</label><input id="bPrice" type="number" min="1" inputmode="numeric"></div>
+    <div><label for="bQty">B 量</label><input id="bQty" type="number" min="0.01" step="any" inputmode="decimal"></div>
+   </div>
+   <label for="cmpUnit">単位（A・B共通）</label>
+   <select id="cmpUnit"><option>g</option><option>ml</option><option>個</option><option>枚</option><option>本</option><option>袋</option><option>回分</option><option>kg</option><option>L</option></select>
+   <div class="verdict" id="cmpResult" aria-live="polite">4つ入れると判定します。</div>
+  </section>
+ </div>
+
+ <section aria-labelledby="listTitle">
+  <h2 id="listTitle">品物の棚</h2>
+  <div class="toolbar">
+   <input id="search" type="search" placeholder="品物・店で探す" aria-label="品物・店で探す">
+   <select id="sort" aria-label="並び順">
+    <option value="recent">最近記した順</option>
+    <option value="saving">店による差が大きい順</option>
+    <option value="name">品物名順</option>
+   </select>
+  </div>
+  <div id="list"></div>
+  <div class="toolbar" style="margin-top:16px">
+   <button id="copyMemo" type="button">買い物メモをコピー</button>
+   <button id="exportBtn" type="button">JSONを書き出す</button>
+   <button id="importBtn" type="button">JSONを読み込む</button>
+   <input id="importFile" type="file" accept="application/json" hidden>
+  </div>
+  <p class="hint">買い物メモは「品物：底値の店（単価）」の一覧です。JSONで別のブラウザへ移せます。</p>
+ </section>
+</main>
+<footer>底値帖 — Museの工房 ／ <a href="https://studysaltmuse.github.io/">工房ハブへ</a></footer>
+</div>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+"use strict";
+const KEY="sokone-cho-v1";
+const UNITS=["g","ml","個","枚","本","袋","回分","kg","L"];
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+function baseQty(qty,unit){ if(unit==="kg")return qty*1000; if(unit==="L")return qty*1000; return qty; }
+function baseUnit(unit){ if(unit==="kg")return "g"; if(unit==="L")return "ml"; return unit; }
+function unitPrice(r){ const b=baseQty(r.qty,r.unit); return (r.unit==="g"||r.unit==="ml"||r.unit==="kg"||r.unit==="L") ? r.price/b*100 : r.price/b; }
+function unitLabel(unit){ const b=baseUnit(unit); return (b==="g"||b==="ml") ? "100"+b+"あたり" : "1"+b+"あたり"; }
+function fmtYen(v){ return "¥"+(Math.round(v*10)/10).toLocaleString("ja-JP",{minimumFractionDigits:(v%1?1:0),maximumFractionDigits:1}); }
+function validDate(s){ return typeof s==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(s)&&!isNaN(Date.parse(s)); }
+function sanitize(raw){
+ if(!raw||typeof raw!=="object"||!Array.isArray(raw.records))return{records:[],bottomUpdates:0};
+ const seen=new Set(),out=[];
+ for(const r of raw.records.slice(0,5000)){
+  if(!r||typeof r!=="object")continue;
+  const item=String(r.item||"").trim().slice(0,40),store=String(r.store||"").trim().slice(0,40);
+  const price=Number(r.price),qty=Number(r.qty);
+  if(!item||!store||!(price>0&&price<=9999999)||!(qty>0&&qty<=999999))continue;
+  if(!UNITS.includes(r.unit)||!validDate(r.date))continue;
+  const id=typeof r.id==="string"&&r.id?r.id:Math.random().toString(36).slice(2);
+  if(seen.has(id))continue; seen.add(id);
+  out.push({id,item,store,price:Math.round(price),qty,unit:r.unit,date:r.date,memo:String(r.memo||"").slice(0,60)});
+ }
+ const bu=Number(raw.bottomUpdates);
+ return{records:out,bottomUpdates:Number.isFinite(bu)?Math.max(0,Math.min(99999,Math.floor(bu))):0};
+}
+let state;
+try{ state=sanitize(JSON.parse(localStorage.getItem(KEY)||"null")); }catch(e){ state={records:[],bottomUpdates:0}; }
+let lastDeleted=null;
+function save(){
+ try{ localStorage.setItem(KEY,JSON.stringify(state)); return true; }
+ catch(e){ toast("保存できませんでした。ブラウザの保存容量を確認してください。"); return false; }
+}
+function toast(msg,undo){
+ const t=$("toast"); t.innerHTML=esc(msg)+(undo?' <button type="button" id="undoBtn">取り消す</button>':"");
+ t.classList.add("show");
+ if(undo)$("undoBtn").onclick=()=>{ if(lastDeleted){state.records.push(lastDeleted);lastDeleted=null;save();render();} t.classList.remove("show"); };
+ clearTimeout(toast._h); toast._h=setTimeout(()=>t.classList.remove("show"),6000);
+}
+function groupByItem(){
+ const map=new Map();
+ for(const r of state.records){ if(!map.has(r.item))map.set(r.item,[]); map.get(r.item).push(r); }
+ for(const arr of map.values())arr.sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:0);
+ return map;
+}
+function rank(n){ return n>=80?"底値の主":n>=50?"目利き":n>=30?"常連":n>=15?"買い上手":n>=5?"駆け出し":"見習い"; }
+function sparkline(recs){
+ if(recs.length<2)return "";
+ const vals=recs.map(unitPrice),min=Math.min(...vals),max=Math.max(...vals),span=(max-min)||1;
+ const pts=vals.map((v,i)=>[(i/(vals.length-1))*280+10,46-((v-min)/span)*36]);
+ const d=pts.map((p,i)=>(i?"L":"M")+p[0].toFixed(1)+" "+p[1].toFixed(1)).join(" ");
+ const dots=pts.map(p=>`<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="3" fill="#b93424"/>`).join("");
+ return `<svg class="spark" viewBox="0 0 300 56" role="img" aria-label="単価の推移 ${vals.length}件、最低${fmtYen(min)}、最高${fmtYen(max)}"><path d="${d}" fill="none" stroke="#2456a6" stroke-width="2"/>${dots}</svg>`;
+}
+function render(){
+ const groups=groupByItem();
+ $("stItems").textContent=groups.size;
+ $("stRecords").textContent=state.records.length;
+ $("stStores").textContent=new Set(state.records.map(r=>r.store)).size;
+ $("stRank").textContent=rank(state.records.length);
+ $("itemList").innerHTML=[...groups.keys()].map(k=>`<option value="${esc(k)}">`).join("");
+ $("storeList").innerHTML=[...new Set(state.records.map(r=>r.store))].map(k=>`<option value="${esc(k)}">`).join("");
+ const q=$("search").value.trim().toLowerCase(),sort=$("sort").value;
+ let entries=[...groups.entries()].filter(([item,recs])=>!q||item.toLowerCase().includes(q)||recs.some(r=>r.store.toLowerCase().includes(q)));
+ const info=([item,recs])=>{
+  const units=new Set(recs.map(r=>baseUnit(r.unit)));
+  const comparable=units.size===1;
+  const sorted=[...recs].sort((a,b)=>unitPrice(a)-unitPrice(b));
+  return{item,recs,comparable,bottom:sorted[0],top:sorted[sorted.length-1],latest:recs[recs.length-1]};
+ };
+ let infos=entries.map(info);
+ if(sort==="name")infos.sort((a,b)=>a.item.localeCompare(b.item,"ja"));
+ else if(sort==="saving")infos.sort((a,b)=>((b.comparable?unitPrice(b.top)-unitPrice(b.bottom):-1)-(a.comparable?unitPrice(a.top)-unitPrice(a.bottom):-1)));
+ else infos.sort((a,b)=>a.latest.date<b.latest.date?1:-1);
+ if(!infos.length){
+  $("list").innerHTML=`<div class="empty"><p>${state.records.length?"探し物は棚にありません。":"まだ何も記されていません。"}</p>${state.records.length?"":'<button type="button" id="seedBtn">見本を入れて眺める</button>'}</div>`;
+  const sb=$("seedBtn"); if(sb)sb.onclick=seed;
+  return;
+ }
+ $("list").innerHTML=infos.map(inf=>{
+  const bu=unitPrice(inf.bottom),tu=unitPrice(inf.top);
+  const diff=inf.comparable&&tu>bu?Math.round((1-bu/tu)*100):0;
+  const isLatestBottom=inf.latest.id===inf.bottom.id;
+  const rows=[...inf.recs].reverse().map(r=>`<tr>
+    <td>${esc(r.date)}<br><span class="meta">${esc(r.store)}${r.memo?"／"+esc(r.memo):""}</span></td>
+    <td>${fmtYen(r.price)}<br><span class="meta">${r.qty}${esc(r.unit)}</span></td>
+    <td>${fmtYen(unitPrice(r))}<br><span class="meta">${unitLabel(r.unit)}</span></td>
+    <td><button type="button" class="del" data-del="${esc(r.id)}" aria-label="${esc(inf.item)} ${esc(r.date)}の記録を消す">消す</button></td></tr>`).join("");
+  return `<article class="card">
+   <div class="card-head"><div><h3>${esc(inf.item)}</h3>
+   <div class="meta">${inf.recs.length}件の記録・${new Set(inf.recs.map(r=>r.store)).size}店</div></div>
+   <div style="text-align:right"><div class="bottom">${fmtYen(bu)}</div><div class="meta">底値（${unitLabel(inf.bottom.unit)}）<br>${esc(inf.bottom.store)}・${esc(inf.bottom.date)}</div></div></div>
+   <div style="margin-top:8px">
+    ${diff?`<span class="badge">いちばん高い記録より ${diff}% 安い</span>`:""}
+    ${isLatestBottom&&inf.recs.length>1?'<span class="badge warn">直近が底値</span>':""}
+    ${inf.comparable?"":'<span class="badge warn">単位が混ざっています（比べるなら単位をそろえて）</span>'}
+   </div>
+   ${sparkline(inf.recs)}
+   <details><summary style="min-height:44px;display:flex;align-items:center;cursor:pointer">記録をすべて見る</summary>
+   <table><thead><tr><th>日付・店</th><th>値段・量</th><th>単価</th><th></th></tr></thead><tbody>${rows}</tbody></table></details>
+  </article>`;
+ }).join("");
+ document.querySelectorAll("[data-del]").forEach(b=>b.onclick=()=>{
+  const i=state.records.findIndex(r=>r.id===b.dataset.del);
+  if(i<0)return; lastDeleted=state.records[i]; state.records.splice(i,1);
+  if(save()){render();toast("記録を消しました。",true);}
+ });
+}
+function seed(){
+ const today=new Date(),iso=d=>d.toISOString().slice(0,10),ago=n=>{const d=new Date(today);d.setDate(d.getDate()-n);return iso(d);};
+ state.records=[
+  {id:"s1",item:"牛乳",store:"駅前スーパー",price:218,qty:1000,unit:"ml",date:ago(21),memo:"見本"},
+  {id:"s2",item:"牛乳",store:"商店街の店",price:198,qty:1000,unit:"ml",date:ago(7),memo:"見本・特売"},
+  {id:"s3",item:"卵",store:"駅前スーパー",price:258,qty:10,unit:"個",date:ago(14),memo:"見本"},
+  {id:"s4",item:"卵",store:"商店街の店",price:228,qty:10,unit:"個",date:ago(3),memo:"見本"},
+  {id:"s5",item:"洗剤",store:"ドラッグストア",price:498,qty:900,unit:"ml",date:ago(10),memo:"見本・詰め替え"}
+ ];
+ if(save()){render();toast("見本を入れました。消して自分の記録に替えてください。");}
+}
+function preview(){
+ const price=Number($("fPrice").value),qty=Number($("fQty").value),unit=$("fUnit").value;
+ $("unitPreview").textContent=(price>0&&qty>0)
+  ? `単価は ${unitLabel(unit)} ${fmtYen(unitPrice({price,qty,unit}))} です。`
+  : "値段と量を入れると単価が出ます。";
+}
+["fPrice","fQty","fUnit"].forEach(id=>$(id).addEventListener("input",preview));
+$("addForm").addEventListener("submit",e=>{
+ e.preventDefault();
+ const rec={id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),
+  item:$("fItem").value.trim(),store:$("fStore").value.trim(),
+  price:Math.round(Number($("fPrice").value)),qty:Number($("fQty").value),
+  unit:$("fUnit").value,date:$("fDate").value,memo:$("fMemo").value.trim()};
+ if(!rec.item||!rec.store||!(rec.price>0)||!(rec.qty>0)||!validDate(rec.date)){toast("品物・店・値段・量・日付を確認してください。");return;}
+ const before=state.records.filter(r=>r.item===rec.item&&baseUnit(r.unit)===baseUnit(rec.unit));
+ const isBottom=before.length>0&&unitPrice(rec)<Math.min(...before.map(unitPrice));
+ state.records.push(rec);
+ if(isBottom)state.bottomUpdates++;
+ if(!save()){state.records.pop();return;}
+ render();
+ toast(isBottom?`底値更新！ ${rec.item} は ${unitLabel(rec.unit)} ${fmtYen(unitPrice(rec))}（${rec.store}）`:`記しました。${rec.item} ${unitLabel(rec.unit)} ${fmtYen(unitPrice(rec))}`);
+ $("fPrice").value="";$("fQty").value="";$("fMemo").value="";preview();$("fItem").focus();
+});
+function compare(){
+ const ap=Number($("aPrice").value),aq=Number($("aQty").value),bp=Number($("bPrice").value),bq=Number($("bQty").value),u=$("cmpUnit").value;
+ if(!(ap>0&&aq>0&&bp>0&&bq>0)){$("cmpResult").textContent="4つ入れると判定します。";return;}
+ const a=unitPrice({price:ap,qty:aq,unit:u}),b=unitPrice({price:bp,qty:bq,unit:u});
+ if(Math.abs(a-b)<0.05){$("cmpResult").innerHTML=`互角です（どちらも ${unitLabel(u)} ${fmtYen(a)}）。`;return;}
+ const win=a<b?"A":"B",pct=Math.round((1-Math.min(a,b)/Math.max(a,b))*100);
+ $("cmpResult").innerHTML=`<span class="stamp">${win}がお得</span> ${unitLabel(u)} A ${fmtYen(a)} ／ B ${fmtYen(b)}（${pct}% 差）`;
+}
+["aPrice","aQty","bPrice","bQty","cmpUnit"].forEach(id=>$(id).addEventListener("input",compare));
+$("search").addEventListener("input",render);
+$("sort").addEventListener("change",render);
+$("copyMemo").onclick=async()=>{
+ const groups=groupByItem();
+ if(!groups.size){toast("まだ記録がありません。");return;}
+ const lines=[...groups.entries()].sort((a,b)=>a[0].localeCompare(b[0],"ja")).map(([item,recs])=>{
+  const bottom=[...recs].sort((x,y)=>unitPrice(x)-unitPrice(y))[0];
+  return `${item}：${bottom.store}（${unitLabel(bottom.unit)} ${fmtYen(unitPrice(bottom))}、${bottom.date}）`;
+ });
+ try{ await navigator.clipboard.writeText("買い物メモ（底値帖）\n"+lines.join("\n")); toast("買い物メモをコピーしました。"); }
+ catch(e){ toast("コピーできませんでした。ブラウザの許可を確認してください。"); }
+};
+$("exportBtn").onclick=()=>{
+ const blob=new Blob([JSON.stringify(state,null,2)],{type:"application/json"});
+ const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="sokone-cho.json";a.click();
+ setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+};
+$("importBtn").onclick=()=>$("importFile").click();
+$("importFile").addEventListener("change",async e=>{
+ const f=e.target.files[0]; if(!f)return;
+ try{
+  const incoming=sanitize(JSON.parse(await f.text()));
+  const ids=new Set(state.records.map(r=>r.id));
+  const add=incoming.records.filter(r=>!ids.has(r.id));
+  state.records.push(...add);
+  if(save()){render();toast(`${add.length}件を読み込みました（重複は除きました）。`);}
+ }catch(err){ toast("読み込めませんでした。底値帖のJSONか確認してください。"); }
+ e.target.value="";
+});
+$("fDate").value=new Date().toISOString().slice(0,10);
+preview();render();
+</script>
+<script src="https://studysaltmuse.github.io/rating.js" defer></script>
+</body>
+</html>
