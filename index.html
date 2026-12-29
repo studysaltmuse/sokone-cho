@@ -18,7 +18,7 @@ html{scroll-behavior:smooth}
 body{margin:0;background:var(--bg);color:var(--ink);font-family:"Hiragino Kaku Gothic ProN","Noto Sans JP",system-ui,sans-serif;line-height:1.6}
 a{color:var(--blue)}
 :focus-visible{outline:3px solid var(--blue);outline-offset:2px;border-radius:4px}
-.skip{position:absolute;left:-9999px}.skip:focus{left:12px;top:12px;background:var(--paper);padding:8px 12px;z-index:9}
+.skip{position:absolute;left:-9999px}.skip:focus{left:12px;top:12px;background:var(--paper);padding:12px 16px;min-height:48px;display:inline-flex;align-items:center;z-index:9}
 .wrap{max-width:1040px;margin:0 auto;padding:20px 16px 96px}
 header{text-align:center;padding:28px 0 8px}
 .eyebrow{letter-spacing:.35em;font-size:12px;color:var(--muted)}
@@ -61,8 +61,12 @@ th,td{padding:8px 6px;border-bottom:1px dotted var(--line);text-align:left;verti
 .verdict{font-size:18px;font-weight:800;margin-top:12px}
 .stamp{display:inline-block;border:3px solid var(--red);color:var(--red);border-radius:8px;padding:2px 10px;font-weight:900;transform:rotate(-6deg);letter-spacing:.1em}
 .toast{position:fixed;left:50%;bottom:84px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:12px 18px;border-radius:12px;box-shadow:var(--shadow);display:none;z-index:20;max-width:92vw;text-align:center}
-.toast.show{display:block}.toast button{margin-left:10px;min-height:36px}
+.toast.show{display:block}.toast button{margin-left:10px;min-height:44px}
 footer{text-align:center;color:var(--muted);font-size:13px;margin-top:32px}
+footer a{display:inline-flex;align-items:center;min-height:48px;padding:0 8px}
+.store-card{margin-top:20px}
+.store-card table td:first-child{font-weight:700}
+.win{color:var(--red);font-weight:800;font-variant-numeric:tabular-nums}
 @media(max-width:760px){.grid{grid-template-columns:1fr}.stats{grid-template-columns:repeat(2,1fr)}.row3{grid-template-columns:1fr 1fr 1fr}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important;animation:none!important}}
 </style>
@@ -144,6 +148,11 @@ footer{text-align:center;color:var(--muted);font-size:13px;margin-top:32px}
    <input id="importFile" type="file" accept="application/json" hidden>
   </div>
   <p class="hint">買い物メモは「品物：底値の店（単価）」の一覧です。JSONで別のブラウザへ移せます。</p>
+  <section class="card store-card" aria-labelledby="storeTitle">
+   <h2 id="storeTitle">店の強み</h2>
+   <div id="storeList2"></div>
+   <p class="hint">同じ品物・同じ単位で比べたとき、どの店が底値を取り、平均でどれだけ安いか（いちばん高い記録との差）を示します。</p>
+  </section>
  </section>
 </main>
 <footer>底値帖 — Museの工房 ／ <a href="https://studysaltmuse.github.io/">工房ハブへ</a></footer>
@@ -161,7 +170,13 @@ function baseUnit(unit){ if(unit==="kg")return "g"; if(unit==="L")return "ml"; r
 function unitPrice(r){ const b=baseQty(r.qty,r.unit); return (r.unit==="g"||r.unit==="ml"||r.unit==="kg"||r.unit==="L") ? r.price/b*100 : r.price/b; }
 function unitLabel(unit){ const b=baseUnit(unit); return (b==="g"||b==="ml") ? "100"+b+"あたり" : "1"+b+"あたり"; }
 function fmtYen(v){ return "¥"+(Math.round(v*10)/10).toLocaleString("ja-JP",{minimumFractionDigits:(v%1?1:0),maximumFractionDigits:1}); }
-function validDate(s){ return typeof s==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(s)&&!isNaN(Date.parse(s)); }
+function validDate(s){
+ if(typeof s!=="string")return false;
+ const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(s); if(!m)return false;
+ const y=+m[1],mo=+m[2],d=+m[3],dt=new Date(y,mo-1,d);
+ return dt.getFullYear()===y&&dt.getMonth()===mo-1&&dt.getDate()===d;
+}
+function todayStr(){ const d=new Date(); return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); }
 function sanitize(raw){
  if(!raw||typeof raw!=="object"||!Array.isArray(raw.records))return{records:[],bottomUpdates:0};
  const seen=new Set(),out=[];
@@ -206,6 +221,47 @@ function sparkline(recs){
  const dots=pts.map(p=>`<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="3" fill="#b93424"/>`).join("");
  return `<svg class="spark" viewBox="0 0 300 56" role="img" aria-label="単価の推移 ${vals.length}件、最低${fmtYen(min)}、最高${fmtYen(max)}"><path d="${d}" fill="none" stroke="#2456a6" stroke-width="2"/>${dots}</svg>`;
 }
+function storeStats(records){
+ const groups=new Map();
+ for(const r of records){
+  const k=r.item+"\u0000"+baseUnit(r.unit);
+  if(!groups.has(k))groups.set(k,[]);
+  groups.get(k).push(r);
+ }
+ const stores=new Map();
+ const get=name=>{
+  if(!stores.has(name))stores.set(name,{store:name,records:0,items:new Set(),wins:0,contested:0,savings:[]});
+  return stores.get(name);
+ };
+ for(const r of records){ const st=get(r.store); st.records++; st.items.add(r.item); }
+ for(const recs of groups.values()){
+  const bottom=[...recs].sort((a,b)=>unitPrice(a)-unitPrice(b))[0];
+  get(bottom.store).wins++;
+  const names=[...new Set(recs.map(r=>r.store))];
+  if(names.length<2)continue;
+  const max=Math.max(...recs.map(unitPrice));
+  for(const name of names){
+   const st=get(name); st.contested++;
+   const best=Math.min(...recs.filter(r=>r.store===name).map(unitPrice));
+   st.savings.push(max>0?(1-best/max)*100:0);
+  }
+ }
+ return [...stores.values()].map(st=>({
+  store:st.store,records:st.records,items:st.items.size,wins:st.wins,contested:st.contested,
+  avgSaving:st.savings.length?st.savings.reduce((a,b)=>a+b,0)/st.savings.length:null
+ })).sort((a,b)=>b.wins-a.wins||((b.avgSaving??-1)-(a.avgSaving??-1))||a.store.localeCompare(b.store,"ja"));
+}
+function renderStores(){
+ const stats=storeStats(state.records);
+ if(!stats.length){ $("storeList2").innerHTML='<p class="hint">記録がたまると、店ごとの強みが出ます。</p>'; return; }
+ const rows=stats.map(st=>`<tr><td>${esc(st.store)}</td>
+  <td><span class="win">${st.wins}品目</span></td>
+  <td>${st.contested?st.contested+"品目":"—"}</td>
+  <td>${st.avgSaving===null?"—":st.avgSaving.toFixed(1)+"%"}</td>
+  <td>${st.records}件・${st.items}品目</td></tr>`).join("");
+ $("storeList2").innerHTML=`<table><thead><tr><th>店</th><th>底値</th><th>比べた品目</th><th>平均の安さ</th><th>記録</th></tr></thead><tbody>${rows}</tbody></table>`
+  +(stats.every(st=>st.contested===0)?'<p class="hint">同じ品物を2店以上で記すと、比べた品目と平均の安さが出ます。</p>':"");
+}
 function render(){
  const groups=groupByItem();
  $("stItems").textContent=groups.size;
@@ -213,6 +269,7 @@ function render(){
  $("stStores").textContent=new Set(state.records.map(r=>r.store)).size;
  $("stRank").textContent=rank(state.records.length);
  $("itemList").innerHTML=[...groups.keys()].map(k=>`<option value="${esc(k)}">`).join("");
+ renderStores();
  $("storeList").innerHTML=[...new Set(state.records.map(r=>r.store))].map(k=>`<option value="${esc(k)}">`).join("");
  const q=$("search").value.trim().toLowerCase(),sort=$("sort").value;
  let entries=[...groups.entries()].filter(([item,recs])=>!q||item.toLowerCase().includes(q)||recs.some(r=>r.store.toLowerCase().includes(q)));
@@ -332,7 +389,7 @@ $("importFile").addEventListener("change",async e=>{
  }catch(err){ toast("読み込めませんでした。底値帖のJSONか確認してください。"); }
  e.target.value="";
 });
-$("fDate").value=new Date().toISOString().slice(0,10);
+$("fDate").value=todayStr();
 preview();render();
 </script>
 <script src="https://studysaltmuse.github.io/rating.js" defer></script>
