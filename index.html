@@ -34,10 +34,10 @@ h1{font-family:"Hiragino Mincho ProN","Yu Mincho",serif;font-size:clamp(40px,8vw
 .grid{display:grid;grid-template-columns:380px 1fr;gap:20px;align-items:start}
 h2{font-family:"Hiragino Mincho ProN","Yu Mincho",serif;font-size:24px;margin:0 0 12px}
 label{display:block;font-size:13px;font-weight:700;margin:12px 0 4px}
-input,select,textarea{width:100%;min-height:44px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--ink);font-size:16px}
+input,select,textarea{width:100%;min-height:48px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--ink);font-size:16px}
 .row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .row3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px}
-button{min-height:44px;padding:10px 16px;border-radius:10px;border:1px solid var(--line);background:#fff;color:var(--ink);font-size:15px;cursor:pointer}
+button{min-height:48px;padding:10px 16px;border-radius:10px;border:1px solid var(--line);background:#fff;color:var(--ink);font-size:15px;cursor:pointer}
 button:hover{border-color:var(--ink)}
 .primary{background:var(--red);border-color:var(--red);color:#fff;font-weight:700;width:100%;margin-top:16px}
 .ghost{background:transparent}
@@ -55,18 +55,20 @@ button:hover{border-color:var(--ink)}
 .spark{width:100%;height:56px;margin-top:8px}
 table{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}
 th,td{padding:8px 6px;border-bottom:1px dotted var(--line);text-align:left;vertical-align:top}
-.del{min-height:44px;min-width:44px;padding:6px 10px;color:var(--red)}
+.del,.edit{min-height:48px;min-width:48px;padding:6px 10px;color:var(--red)}
 .empty{text-align:center;padding:36px 16px;color:var(--muted);border:1px dashed var(--line);border-radius:var(--radius);background:var(--surface)}
 .compare{margin-top:20px}
 .verdict{font-size:18px;font-weight:800;margin-top:12px}
 .stamp{display:inline-block;border:3px solid var(--red);color:var(--red);border-radius:8px;padding:2px 10px;font-weight:900;transform:rotate(-6deg);letter-spacing:.1em}
 .toast{position:fixed;left:50%;bottom:84px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:12px 18px;border-radius:12px;box-shadow:var(--shadow);display:none;z-index:20;max-width:92vw;text-align:center}
-.toast.show{display:block}.toast button{margin-left:10px;min-height:44px}
+.toast.show{display:block}.toast button{margin-left:10px;min-height:48px}
 footer{text-align:center;color:var(--muted);font-size:13px;margin-top:32px}
 footer a{display:inline-flex;align-items:center;min-height:48px;padding:0 8px}
 .store-card{margin-top:20px}
 .store-card table td:first-child{font-weight:700}
 .win{color:var(--red);font-weight:800;font-variant-numeric:tabular-nums}
+.edit{color:var(--blue)}
+#cancelEdit{width:100%;margin-top:8px}
 @media(max-width:760px){.grid{grid-template-columns:1fr}.stats{grid-template-columns:repeat(2,1fr)}.row3{grid-template-columns:1fr 1fr 1fr}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important;animation:none!important}}
 </style>
@@ -110,7 +112,8 @@ footer a{display:inline-flex;align-items:center;min-height:48px;padding:0 8px}
      <div><label for="fMemo">メモ（任意）</label><input id="fMemo" maxlength="60" placeholder="特売・クーポンなど"></div>
     </div>
     <div class="unit-preview" id="unitPreview" aria-live="polite">値段と量を入れると単価が出ます。</div>
-    <button class="primary" type="submit">台帳に記す</button>
+    <button class="primary" type="submit" id="submitBtn">台帳に記す</button>
+    <button type="button" id="cancelEdit" hidden>編集をやめる</button>
    </form>
    <p class="hint">税込・税抜はどちらかにそろえて記すと比べやすくなります。記録はこのブラウザにだけ保存されます。</p>
   </section>
@@ -151,7 +154,7 @@ footer a{display:inline-flex;align-items:center;min-height:48px;padding:0 8px}
   <section class="card store-card" aria-labelledby="storeTitle">
    <h2 id="storeTitle">店の強み</h2>
    <div id="storeList2"></div>
-   <p class="hint">同じ品物・同じ単位で比べたとき、どの店が底値を取り、平均でどれだけ安いか（いちばん高い記録との差）を示します。</p>
+   <p class="hint">同じ品物・同じ単位で2店以上比べたとき、どの店が底値を取り（同点は両方）、平均でどれだけ安いか（いちばん高い記録との差）を示します。1店だけの品目は数えません。</p>
   </section>
  </section>
 </main>
@@ -177,6 +180,26 @@ function validDate(s){
  return dt.getFullYear()===y&&dt.getMonth()===mo-1&&dt.getDate()===d;
 }
 function todayStr(){ const d=new Date(); return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); }
+function daysAgo(dateStr){
+ const a=dateStr.split("-").map(Number),b=todayStr().split("-").map(Number);
+ return Math.round((Date.UTC(b[0],b[1]-1,b[2])-Date.UTC(a[0],a[1]-1,a[2]))/86400000);
+}
+function latestGap(recs){
+ if(!recs.length)return null;
+ const latest=recs[recs.length-1];
+ const same=recs.filter(r=>baseUnit(r.unit)===baseUnit(latest.unit));
+ const bottom=[...same].sort((x,y)=>unitPrice(x)-unitPrice(y))[0];
+ const bu=unitPrice(bottom),lu=unitPrice(latest);
+ return{latest,bottom,pct:bu>0?Math.round((lu/bu-1)*100):0,isBottom:latest.id===bottom.id,bottomAge:daysAgo(bottom.date)};
+}
+function isDuplicate(records,rec,excludeId){
+ return records.some(r=>r.id!==excludeId&&r.item===rec.item&&r.store===rec.store&&r.price===rec.price&&r.qty===rec.qty&&r.unit===rec.unit&&r.date===rec.date);
+}
+function bottomsByUnit(recs){
+ const map=new Map();
+ for(const r of recs){const u=baseUnit(r.unit);if(!map.has(u)||unitPrice(r)<unitPrice(map.get(u)))map.set(u,r);}
+ return[...map.values()];
+}
 function sanitize(raw){
  if(!raw||typeof raw!=="object"||!Array.isArray(raw.records))return{records:[],bottomUpdates:0};
  const seen=new Set(),out=[];
@@ -195,7 +218,7 @@ function sanitize(raw){
 }
 let state;
 try{ state=sanitize(JSON.parse(localStorage.getItem(KEY)||"null")); }catch(e){ state={records:[],bottomUpdates:0}; }
-let lastDeleted=null;
+let lastDeleted=null,editingId=null;
 function save(){
  try{ localStorage.setItem(KEY,JSON.stringify(state)); return true; }
  catch(e){ toast("保存できませんでした。ブラウザの保存容量を確認してください。"); return false; }
@@ -235,10 +258,13 @@ function storeStats(records){
  };
  for(const r of records){ const st=get(r.store); st.records++; st.items.add(r.item); }
  for(const recs of groups.values()){
-  const bottom=[...recs].sort((a,b)=>unitPrice(a)-unitPrice(b))[0];
-  get(bottom.store).wins++;
   const names=[...new Set(recs.map(r=>r.store))];
   if(names.length<2)continue;
+  const minU=Math.min(...recs.map(unitPrice));
+  for(const name of names){
+   const best=Math.min(...recs.filter(r=>r.store===name).map(unitPrice));
+   if(Math.abs(best-minU)<1e-9)get(name).wins++;
+  }
   const max=Math.max(...recs.map(unitPrice));
   for(const name of names){
    const st=get(name); st.contested++;
@@ -272,7 +298,7 @@ function render(){
  renderStores();
  $("storeList").innerHTML=[...new Set(state.records.map(r=>r.store))].map(k=>`<option value="${esc(k)}">`).join("");
  const q=$("search").value.trim().toLowerCase(),sort=$("sort").value;
- let entries=[...groups.entries()].filter(([item,recs])=>!q||item.toLowerCase().includes(q)||recs.some(r=>r.store.toLowerCase().includes(q)));
+ let entries=[...groups.entries()].filter(([item,recs])=>!q||item.toLowerCase().includes(q)||recs.some(r=>r.store.toLowerCase().includes(q)||(r.memo||"").toLowerCase().includes(q)));
  const info=([item,recs])=>{
   const units=new Set(recs.map(r=>baseUnit(r.unit)));
   const comparable=units.size===1;
@@ -292,11 +318,14 @@ function render(){
   const bu=unitPrice(inf.bottom),tu=unitPrice(inf.top);
   const diff=inf.comparable&&tu>bu?Math.round((1-bu/tu)*100):0;
   const isLatestBottom=inf.latest.id===inf.bottom.id;
+  const gap=latestGap(inf.recs);
+  const unitBottoms=bottomsByUnit(inf.recs);
   const rows=[...inf.recs].reverse().map(r=>`<tr>
     <td>${esc(r.date)}<br><span class="meta">${esc(r.store)}${r.memo?"／"+esc(r.memo):""}</span></td>
     <td>${fmtYen(r.price)}<br><span class="meta">${r.qty}${esc(r.unit)}</span></td>
     <td>${fmtYen(unitPrice(r))}<br><span class="meta">${unitLabel(r.unit)}</span></td>
-    <td><button type="button" class="del" data-del="${esc(r.id)}" aria-label="${esc(inf.item)} ${esc(r.date)}の記録を消す">消す</button></td></tr>`).join("");
+    <td><button type="button" class="edit" data-edit="${esc(r.id)}" aria-label="${esc(inf.item)} ${esc(r.date)}の記録を直す">直す</button>
+    <button type="button" class="del" data-del="${esc(r.id)}" aria-label="${esc(inf.item)} ${esc(r.date)}の記録を消す">消す</button></td></tr>`).join("");
   return `<article class="card">
    <div class="card-head"><div><h3>${esc(inf.item)}</h3>
    <div class="meta">${inf.recs.length}件の記録・${new Set(inf.recs.map(r=>r.store)).size}店</div></div>
@@ -304,10 +333,13 @@ function render(){
    <div style="margin-top:8px">
     ${diff?`<span class="badge">いちばん高い記録より ${diff}% 安い</span>`:""}
     ${isLatestBottom&&inf.recs.length>1?'<span class="badge warn">直近が底値</span>':""}
-    ${inf.comparable?"":'<span class="badge warn">単位が混ざっています（比べるなら単位をそろえて）</span>'}
+    ${gap&&!gap.isBottom&&gap.pct>0?`<span class="badge warn">直近（${esc(gap.latest.store)}）は底値より ${gap.pct}% 高い</span>`:""}
+    ${gap&&gap.bottomAge>90?`<span class="badge warn">底値は${gap.bottomAge}日前（古い可能性）</span>`:""}
+    ${inf.comparable?"":'<span class="badge warn">単位が混ざっています（底値は単位ごとに下へ）</span>'}
    </div>
-   ${sparkline(inf.recs)}
-   <details><summary style="min-height:44px;display:flex;align-items:center;cursor:pointer">記録をすべて見る</summary>
+   ${inf.comparable?"":`<div class="meta" style="margin-top:6px">${unitBottoms.map(b=>`${unitLabel(b.unit)} の底値 ${fmtYen(unitPrice(b))}（${esc(b.store)}・${esc(b.date)}）`).join("／")}</div>`}
+   ${inf.comparable?sparkline(inf.recs):""}
+   <details><summary style="min-height:48px;display:flex;align-items:center;cursor:pointer">記録をすべて見る</summary>
    <table><thead><tr><th>日付・店</th><th>値段・量</th><th>単価</th><th></th></tr></thead><tbody>${rows}</tbody></table></details>
   </article>`;
  }).join("");
@@ -315,10 +347,20 @@ function render(){
   const i=state.records.findIndex(r=>r.id===b.dataset.del);
   if(i<0)return; lastDeleted=state.records[i]; state.records.splice(i,1);
   if(save()){render();toast("記録を消しました。",true);}
+  else{state.records.splice(i,0,lastDeleted);lastDeleted=null;}
+ });
+ document.querySelectorAll("[data-edit]").forEach(b=>b.onclick=()=>{
+  const r=state.records.find(x=>x.id===b.dataset.edit);
+  if(!r)return;
+  editingId=r.id;
+  $("fItem").value=r.item;$("fStore").value=r.store;$("fPrice").value=r.price;
+  $("fQty").value=r.qty;$("fUnit").value=r.unit;$("fDate").value=r.date;$("fMemo").value=r.memo||"";
+  $("addTitle").textContent="記録を直す";$("submitBtn").textContent="直した内容で保存する";$("cancelEdit").hidden=false;
+  preview();$("fItem").focus();$("addForm").scrollIntoView({behavior:"smooth",block:"start"});
  });
 }
 function seed(){
- const today=new Date(),iso=d=>d.toISOString().slice(0,10),ago=n=>{const d=new Date(today);d.setDate(d.getDate()-n);return iso(d);};
+ const ago=n=>{const d=new Date();d.setDate(d.getDate()-n);return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");};
  state.records=[
   {id:"s1",item:"牛乳",store:"駅前スーパー",price:218,qty:1000,unit:"ml",date:ago(21),memo:"見本"},
   {id:"s2",item:"牛乳",store:"商店街の店",price:198,qty:1000,unit:"ml",date:ago(7),memo:"見本・特売"},
@@ -342,15 +384,29 @@ $("addForm").addEventListener("submit",e=>{
   price:Math.round(Number($("fPrice").value)),qty:Number($("fQty").value),
   unit:$("fUnit").value,date:$("fDate").value,memo:$("fMemo").value.trim()};
  if(!rec.item||!rec.store||!(rec.price>0)||!(rec.qty>0)||!validDate(rec.date)){toast("品物・店・値段・量・日付を確認してください。");return;}
+ if(isDuplicate(state.records,rec,editingId)){toast("同じ日・店・値段・量の記録が既にあります。二重登録を止めました。");return;}
+ if(editingId){
+  const i=state.records.findIndex(r=>r.id===editingId);
+  if(i<0){editingId=null;return;}
+  const old=state.records[i];
+  state.records[i]={...rec,id:editingId};
+  if(!save()){state.records[i]=old;return;}
+  endEdit();render();toast(`直しました。${rec.item} ${unitLabel(rec.unit)} ${fmtYen(unitPrice(rec))}`);
+  $("fPrice").value="";$("fQty").value="";$("fMemo").value="";preview();return;
+ }
  const before=state.records.filter(r=>r.item===rec.item&&baseUnit(r.unit)===baseUnit(rec.unit));
  const isBottom=before.length>0&&unitPrice(rec)<Math.min(...before.map(unitPrice));
  state.records.push(rec);
  if(isBottom)state.bottomUpdates++;
- if(!save()){state.records.pop();return;}
+ if(!save()){state.records.pop();if(isBottom)state.bottomUpdates--;return;}
  render();
  toast(isBottom?`底値更新！ ${rec.item} は ${unitLabel(rec.unit)} ${fmtYen(unitPrice(rec))}（${rec.store}）`:`記しました。${rec.item} ${unitLabel(rec.unit)} ${fmtYen(unitPrice(rec))}`);
  $("fPrice").value="";$("fQty").value="";$("fMemo").value="";preview();$("fItem").focus();
 });
+function endEdit(){
+ editingId=null;$("addTitle").textContent="値段を記す";$("submitBtn").textContent="台帳に記す";$("cancelEdit").hidden=true;
+}
+$("cancelEdit").onclick=()=>{endEdit();$("fPrice").value="";$("fQty").value="";$("fMemo").value="";preview();toast("編集をやめました。");};
 function compare(){
  const ap=Number($("aPrice").value),aq=Number($("aQty").value),bp=Number($("bPrice").value),bq=Number($("bQty").value),u=$("cmpUnit").value;
  if(!(ap>0&&aq>0&&bp>0&&bq>0)){$("cmpResult").textContent="4つ入れると判定します。";return;}
@@ -365,10 +421,11 @@ $("sort").addEventListener("change",render);
 $("copyMemo").onclick=async()=>{
  const groups=groupByItem();
  if(!groups.size){toast("まだ記録がありません。");return;}
- const lines=[...groups.entries()].sort((a,b)=>a[0].localeCompare(b[0],"ja")).map(([item,recs])=>{
-  const bottom=[...recs].sort((x,y)=>unitPrice(x)-unitPrice(y))[0];
-  return `${item}：${bottom.store}（${unitLabel(bottom.unit)} ${fmtYen(unitPrice(bottom))}、${bottom.date}）`;
- });
+ const lines=[];
+ for(const [item,recs] of [...groups.entries()].sort((a,b)=>a[0].localeCompare(b[0],"ja"))){
+  for(const bottom of bottomsByUnit(recs))
+   lines.push(`${item}：${bottom.store}（${unitLabel(bottom.unit)} ${fmtYen(unitPrice(bottom))}、${bottom.date}）`);
+ }
  try{ await navigator.clipboard.writeText("買い物メモ（底値帖）\n"+lines.join("\n")); toast("買い物メモをコピーしました。"); }
  catch(e){ toast("コピーできませんでした。ブラウザの許可を確認してください。"); }
 };
@@ -386,6 +443,7 @@ $("importFile").addEventListener("change",async e=>{
   const add=incoming.records.filter(r=>!ids.has(r.id));
   state.records.push(...add);
   if(save()){render();toast(`${add.length}件を読み込みました（重複は除きました）。`);}
+  else state.records.length-=add.length;
  }catch(err){ toast("読み込めませんでした。底値帖のJSONか確認してください。"); }
  e.target.value="";
 });
