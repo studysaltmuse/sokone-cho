@@ -68,6 +68,12 @@ footer a{display:inline-flex;align-items:center;min-height:48px;padding:0 8px}
 .store-card table td:first-child{font-weight:700}
 .win{color:var(--red);font-weight:800;font-variant-numeric:tabular-nums}
 .edit{color:var(--blue)}
+.rising{border-left:6px solid var(--red)}
+.rising li{margin:6px 0}
+.route-store{font-weight:800;margin-top:12px}
+.route-store:first-child{margin-top:0}
+#routeOut ul{margin:4px 0 0;padding-left:22px}
+textarea{min-height:96px;resize:vertical}
 #cancelEdit{width:100%;margin-top:8px}
 @media(max-width:760px){.grid{grid-template-columns:1fr}.stats{grid-template-columns:repeat(2,1fr)}.row3{grid-template-columns:1fr 1fr 1fr}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important;animation:none!important}}
@@ -143,6 +149,7 @@ footer a{display:inline-flex;align-items:center;min-height:48px;padding:0 8px}
     <option value="name">品物名順</option>
    </select>
   </div>
+  <div id="rising"></div>
   <div id="list"></div>
   <div class="toolbar" style="margin-top:16px">
    <button id="copyMemo" type="button">買い物メモをコピー</button>
@@ -155,6 +162,17 @@ footer a{display:inline-flex;align-items:center;min-height:48px;padding:0 8px}
    <h2 id="storeTitle">店の強み</h2>
    <div id="storeList2"></div>
    <p class="hint">同じ品物・同じ単位で2店以上比べたとき、どの店が底値を取り（同点は両方）、平均でどれだけ安いか（いちばん高い記録との差）を示します。1店だけの品目は数えません。</p>
+  </section>
+  <section class="card store-card" aria-labelledby="routeTitle">
+   <h2 id="routeTitle">買い回りの段取り</h2>
+   <p class="hint">買う物を1行に1つ（読点・カンマ区切りでも可）入れると、底値の店ごとに振り分けて回る順を出します。台帳にない品物は最後にまとめます。</p>
+   <label for="wantList">買う物</label>
+   <textarea id="wantList" maxlength="2000" placeholder="例：牛乳&#10;卵&#10;洗剤"></textarea>
+   <div class="toolbar" style="margin-top:12px">
+    <button id="routeBtn" type="button">店ごとに振り分ける</button>
+    <button id="routeCopy" type="button">段取りをコピー</button>
+   </div>
+   <div id="routeOut" aria-live="polite"></div>
   </section>
  </section>
 </main>
@@ -201,7 +219,7 @@ function bottomsByUnit(recs){
  return[...map.values()];
 }
 function sanitize(raw){
- if(!raw||typeof raw!=="object"||!Array.isArray(raw.records))return{records:[],bottomUpdates:0};
+ if(!raw||typeof raw!=="object"||!Array.isArray(raw.records))return{records:[],bottomUpdates:0,shopping:""};
  const seen=new Set(),out=[];
  for(const r of raw.records.slice(0,5000)){
   if(!r||typeof r!=="object")continue;
@@ -214,10 +232,10 @@ function sanitize(raw){
   out.push({id,item,store,price:Math.round(price),qty,unit:r.unit,date:r.date,memo:String(r.memo||"").slice(0,60)});
  }
  const bu=Number(raw.bottomUpdates);
- return{records:out,bottomUpdates:Number.isFinite(bu)?Math.max(0,Math.min(99999,Math.floor(bu))):0};
+ return{records:out,bottomUpdates:Number.isFinite(bu)?Math.max(0,Math.min(99999,Math.floor(bu))):0,shopping:typeof raw.shopping==="string"?raw.shopping.slice(0,2000):""};
 }
 let state;
-try{ state=sanitize(JSON.parse(localStorage.getItem(KEY)||"null")); }catch(e){ state={records:[],bottomUpdates:0}; }
+try{ state=sanitize(JSON.parse(localStorage.getItem(KEY)||"null")); }catch(e){ state={records:[],bottomUpdates:0,shopping:""}; }
 let lastDeleted=null,editingId=null;
 function save(){
  try{ localStorage.setItem(KEY,JSON.stringify(state)); return true; }
@@ -277,6 +295,66 @@ function storeStats(records){
   avgSaving:st.savings.length?st.savings.reduce((a,b)=>a+b,0)/st.savings.length:null
  })).sort((a,b)=>b.wins-a.wins||((b.avgSaving??-1)-(a.avgSaving??-1))||a.store.localeCompare(b.store,"ja"));
 }
+function risingItems(records){
+ const groups=new Map();
+ for(const r of records){
+  const k=r.item+"\u0000"+baseUnit(r.unit);
+  if(!groups.has(k))groups.set(k,[]);
+  groups.get(k).push(r);
+ }
+ const out=[];
+ for(const recs of groups.values()){
+  if(recs.length<4)continue;
+  const sorted=[...recs].sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:0);
+  const recent=sorted.slice(-3);
+  const bottom=[...sorted].sort((a,b)=>unitPrice(a)-unitPrice(b))[0];
+  if(recent.some(r=>r.id===bottom.id))continue;
+  const bu=unitPrice(bottom);
+  const avg=recent.reduce((a,r)=>a+unitPrice(r),0)/recent.length;
+  const pct=bu>0?(avg/bu-1)*100:0;
+  if(pct>=10)out.push({item:bottom.item,unit:bottom.unit,bottom,recentAvg:avg,pct:Math.round(pct),latest:sorted[sorted.length-1]});
+ }
+ return out.sort((a,b)=>b.pct-a.pct||a.item.localeCompare(b.item,"ja"));
+}
+function shoppingRoute(records,text){
+ const wants=[...new Set(String(text||"").split(/[\n,、，]/).map(s=>s.trim().slice(0,40)).filter(Boolean))].slice(0,100);
+ const byItem=new Map();
+ for(const r of records){ if(!byItem.has(r.item))byItem.set(r.item,[]); byItem.get(r.item).push(r); }
+ const stores=new Map(),unknown=[];
+ for(const want of wants){
+  const recs=byItem.get(want);
+  if(!recs){unknown.push(want);continue;}
+  for(const bottom of bottomsByUnit(recs)){
+   if(!stores.has(bottom.store))stores.set(bottom.store,[]);
+   stores.get(bottom.store).push({item:want,bottom});
+  }
+ }
+ const route=[...stores.entries()].map(([store,items])=>({store,items}))
+  .sort((a,b)=>b.items.length-a.items.length||a.store.localeCompare(b.store,"ja"));
+ return{route,unknown,wants};
+}
+function routeText(result){
+ const lines=["買い回りの段取り（底値帖）"];
+ result.route.forEach((r,i)=>{
+  lines.push(`${i+1}. ${r.store}`);
+  for(const it of r.items)lines.push(`　・${it.item}（${unitLabel(it.bottom.unit)} ${fmtYen(unitPrice(it.bottom))}、${it.bottom.date}の底値）`);
+ });
+ if(result.unknown.length)lines.push("台帳にない品物："+result.unknown.join("、"));
+ return lines.join("\n");
+}
+function renderRising(){
+ const rising=risingItems(state.records);
+ if(!rising.length){$("rising").innerHTML="";return;}
+ const items=rising.map(r=>`<li><strong>${esc(r.item)}</strong> は直近3件の平均が底値より <span class="win">${r.pct}% 高い</span>（直近平均 ${unitLabel(r.unit)} ${fmtYen(r.recentAvg)}／底値 ${fmtYen(unitPrice(r.bottom))}・${esc(r.bottom.store)}・${esc(r.bottom.date)}）。急がないなら底値の店の特売を待つ手があります。</li>`).join("");
+ $("rising").innerHTML=`<section class="card rising" aria-labelledby="risingTitle"><h2 id="risingTitle">値上がり中</h2><ul>${items}</ul><p class="hint">同じ品物・同じ単位で4件以上の記録があり、直近3件の平均が底値より10%以上高い品物だけを出します（底値が直近3件に入る品物は除きます）。</p></section>`;
+}
+function renderRoute(){
+ const result=shoppingRoute(state.records,$("wantList").value);
+ if(!result.wants.length){$("routeOut").innerHTML='<p class="hint">買う物を入れて「店ごとに振り分ける」を押してください。</p>';return result;}
+ const html=result.route.map((r,i)=>`<div class="route-store">${i+1}. ${esc(r.store)}（${r.items.length}品目）</div><ul>${r.items.map(it=>`<li>${esc(it.item)}（${unitLabel(it.bottom.unit)} ${fmtYen(unitPrice(it.bottom))}、${esc(it.bottom.date)}の底値）</li>`).join("")}</ul>`).join("");
+ $("routeOut").innerHTML=html+(result.unknown.length?`<p class="hint">台帳にない品物：${result.unknown.map(esc).join("、")}（買ったら値段を記すと次から振り分けられます）</p>`:"");
+ return result;
+}
 function renderStores(){
  const stats=storeStats(state.records);
  if(!stats.length){ $("storeList2").innerHTML='<p class="hint">記録がたまると、店ごとの強みが出ます。</p>'; return; }
@@ -296,6 +374,7 @@ function render(){
  $("stRank").textContent=rank(state.records.length);
  $("itemList").innerHTML=[...groups.keys()].map(k=>`<option value="${esc(k)}">`).join("");
  renderStores();
+ renderRising();
  $("storeList").innerHTML=[...new Set(state.records.map(r=>r.store))].map(k=>`<option value="${esc(k)}">`).join("");
  const q=$("search").value.trim().toLowerCase(),sort=$("sort").value;
  let entries=[...groups.entries()].filter(([item,recs])=>!q||item.toLowerCase().includes(q)||recs.some(r=>r.store.toLowerCase().includes(q)||(r.memo||"").toLowerCase().includes(q)));
@@ -329,7 +408,7 @@ function render(){
   return `<article class="card">
    <div class="card-head"><div><h3>${esc(inf.item)}</h3>
    <div class="meta">${inf.recs.length}件の記録・${new Set(inf.recs.map(r=>r.store)).size}店</div></div>
-   <div style="text-align:right"><div class="bottom">${fmtYen(bu)}</div><div class="meta">底値（${unitLabel(inf.bottom.unit)}）<br>${esc(inf.bottom.store)}・${esc(inf.bottom.date)}</div></div></div>
+   ${inf.comparable?`<div style="text-align:right"><div class="bottom">${fmtYen(bu)}</div><div class="meta">底値（${unitLabel(inf.bottom.unit)}）<br>${esc(inf.bottom.store)}・${esc(inf.bottom.date)}</div></div>`:`<div style="text-align:right"><div class="bottom">単位ごと</div><div class="meta">底値は下に単位別で表示</div></div>`}</div>
    <div style="margin-top:8px">
     ${diff?`<span class="badge">いちばん高い記録より ${diff}% 安い</span>`:""}
     ${isLatestBottom&&inf.recs.length>1?'<span class="badge warn">直近が底値</span>':""}
@@ -447,8 +526,20 @@ $("importFile").addEventListener("change",async e=>{
  }catch(err){ toast("読み込めませんでした。底値帖のJSONか確認してください。"); }
  e.target.value="";
 });
+$("routeBtn").onclick=()=>{
+ state.shopping=$("wantList").value.slice(0,2000);
+ if(!save())return;
+ renderRoute();
+};
+$("routeCopy").onclick=async()=>{
+ const result=renderRoute();
+ if(!result.wants.length){toast("買う物を先に入れてください。");return;}
+ try{ await navigator.clipboard.writeText(routeText(result)); toast("段取りをコピーしました。"); }
+ catch(e){ toast("コピーできませんでした。ブラウザの許可を確認してください。"); }
+};
+$("wantList").value=state.shopping||"";
 $("fDate").value=todayStr();
-preview();render();
+preview();render();if(state.shopping)renderRoute();
 </script>
 <script src="https://studysaltmuse.github.io/rating.js" defer></script>
 </body>
